@@ -15,7 +15,10 @@ const allUsers = asyncHandler(async (req, res) => {
       }
     : {};
 
-  const users = await User.find(keyword).find({ _id: { $ne: req.user._id } });
+  const users = await User.find({
+    ...keyword,
+    _id: { $ne: req.user._id },
+  });
   res.send(users);
 });
 
@@ -82,4 +85,36 @@ const authUser = asyncHandler(async (req, res) => {
   }
 });
 
-module.exports = { allUsers, registerUser, authUser };
+//@description     Delete user account
+//@route           DELETE /api/user/:id
+//@access          Public (for testing only)
+const deleteUser = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id);
+
+  if (!user) {
+    res.status(404);
+    throw new Error("User not found");
+  }
+
+  // Delete image from Cloudinary if it exists and is not the default
+  if (user.pic && !user.pic.includes("icon-library.com")) {
+    try {
+      const cloudinary = require("cloudinary").v2;
+      // Extract public_id from Cloudinary URL
+      const parts = user.pic.split("/");
+      const filename = parts[parts.length - 1];
+      const publicId = filename.split(".")[0];
+
+      await cloudinary.uploader.destroy(publicId);
+    } catch (err) {
+      console.log("Error deleting image from Cloudinary:", err);
+    }
+  }
+
+  // Delete user from database
+  await User.findByIdAndDelete(req.params.id);
+
+  res.json({ message: "User account deleted successfully" });
+});
+
+module.exports = { allUsers, registerUser, authUser, deleteUser };
